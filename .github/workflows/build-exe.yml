@@ -25,18 +25,18 @@ jobs:
 
       - name: Smoke test
         run: |
-          python -c "import core, webview, pyvirtualcam, zeroconf, qrcode; c = core.Core(use_vcam=False); c.start(); c.ready.wait(15); import urllib.request, json; s = json.load(urllib.request.urlopen(f'http://127.0.0.1:{c.ui_port}/api/state')); print('state ok', s['ips'], s['errors']); c.stop()"
+          python -c "import core, webview, pyvirtualcam, zeroconf, qrcode, pystray, PIL; c = core.Core(use_vcam=False); c.start(); c.ready.wait(15); import urllib.request, json; s = json.load(urllib.request.urlopen(f'http://127.0.0.1:{c.ui_port}/api/state')); print('state ok', s['ips'], s['errors']); c.stop()"
 
       - name: Build exe
         run: >
           pyinstaller --noconfirm --onefile --windowed
-          --name DinoCam --icon dinocam.ico
-          --add-data "ui.html;." --add-data "phone.html;."
+          --name skYCam --icon skycam.ico
+          --add-data "ui.html;." --add-data "phone.html;." --add-data "skycam.ico;."
           --collect-all pyvirtualcam --collect-all webview
-          --collect-submodules zeroconf
+          --collect-submodules zeroconf --hidden-import pystray._win32
           app.py
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DinoCam-exe
-          path: pc/dist/DinoCam.exe
+          name: skYCam-exe
+          path: pc/dist/skYCam.exe
