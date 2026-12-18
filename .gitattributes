@@ -1,2 +1,3 @@
 # GitHub language stats: UI pages are not the main language of the project
 *.html linguist-detectable=false
+*.html linguist-vendored
