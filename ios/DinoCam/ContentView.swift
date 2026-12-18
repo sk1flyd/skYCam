@@ -44,10 +44,14 @@ struct ContentView: View {
     @AppStorage("fps") private var fps = 30
     @AppStorage("quality") private var quality = 0.7
     @AppStorage("mirror") private var mirror = false
+    @AppStorage("autoDark") private var autoDark = false
 
     @State private var showSettings = false
     @State private var showControls = true
     @State private var pinchBase: CGFloat = 1
+    @State private var darkScreen = false
+    @State private var darkHint = false
+    @State private var savedBrightness: CGFloat = 0.5
     @Environment(\.scenePhase) private var scenePhase
 
     private let accent = Color(red: 0.44, green: 0.86, blue: 0.55)
@@ -77,6 +81,8 @@ struct ContentView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+
+            if darkScreen { darkOverlay }
         }
         .onAppear(perform: setup)
         .onChange(of: scenePhase) {
@@ -84,6 +90,14 @@ struct ContentView: View {
                 UIApplication.shared.isIdleTimerDisabled = true
                 camera.resume()
                 streamer.reconnectIfNeeded()
+            } else if scenePhase == .background, darkScreen {
+                setDark(false)
+            }
+        }
+        .onChange(of: streamer.state) {
+            guard autoDark, streamer.state == .connected else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                if autoDark && streamer.state == .connected && !darkScreen { setDark(true) }
             }
         }
         .onChange(of: resRaw) { camera.setResolution(Resolution(rawValue: resRaw) ?? .hd720) }
@@ -91,7 +105,7 @@ struct ContentView: View {
         .onChange(of: quality) { camera.setQuality(quality) }
         .onChange(of: mirror) { camera.setMirror(mirror) }
         .sheet(isPresented: $showSettings) {
-            SettingsView(resRaw: $resRaw, fps: $fps, quality: $quality, mirror: $mirror, port: $port)
+            SettingsView(resRaw: $resRaw, fps: $fps, quality: $quality, mirror: $mirror, autoDark: $autoDark, port: $port)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -103,6 +117,45 @@ struct ContentView: View {
         camera.onJPEG = { s.send($0) }
         camera.start(resolution: Resolution(rawValue: resRaw) ?? .hd720, fps: fps, mirror: mirror, quality: quality)
         discovery.start()
+    }
+
+    // MARK: тёмный экран (экономия батареи)
+
+    private var darkOverlay: some View {
+        Color.black
+            .ignoresSafeArea()
+            .overlay(
+                VStack(spacing: 8) {
+                    Image(systemName: "moon.fill").font(.title2)
+                    Text("Экран погашен — камера работает").font(.footnote)
+                    Text("Коснись, чтобы вернуть").font(.caption2)
+                }
+                .foregroundStyle(Color.white.opacity(0.35))
+                .opacity(darkHint ? 1 : 0)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture { setDark(false) }
+            .transition(.opacity)
+            .zIndex(10)
+    }
+
+    private func setDark(_ on: Bool) {
+        if on {
+            guard !darkScreen else { return }
+            savedBrightness = UIScreen.main.brightness
+            withAnimation(.easeInOut(duration: 0.3)) { darkScreen = true }
+            darkHint = true
+            UIScreen.main.brightness = 0
+            camera.setPreviewEnabled(false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                withAnimation(.easeOut(duration: 1)) { darkHint = false }
+            }
+        } else {
+            guard darkScreen else { return }
+            UIScreen.main.brightness = savedBrightness
+            camera.setPreviewEnabled(true)
+            withAnimation(.easeInOut(duration: 0.3)) { darkScreen = false }
+        }
     }
 
     // MARK: верхняя строка
@@ -128,7 +181,7 @@ struct ContentView: View {
         HStack(spacing: 8) {
             Circle().fill(statusColor).frame(width: 10, height: 10)
                 .shadow(color: statusColor, radius: streamer.state == .connected ? 5 : 0)
-            Text("DinoCam").font(.headline)
+            Text("skYCam").font(.headline)
             Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if streamer.state == .connected {
@@ -201,6 +254,7 @@ struct ContentView: View {
                 if camera.hasTorch {
                     iconButton(camera.torchOn ? "flashlight.on.fill" : "flashlight.off.fill", active: camera.torchOn) { camera.toggleTorch() }
                 }
+                iconButton("moon.fill") { setDark(true) }
                 iconButton("gearshape.fill") { showSettings = true }
             }
         }
@@ -214,7 +268,7 @@ struct ContentView: View {
             if discovery.servers.isEmpty {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Ищу компьютер с DinoCam…").font(.caption).foregroundStyle(.secondary)
+                    Text("Ищу компьютер с программой skYCam…").font(.caption).foregroundStyle(.secondary)
                 }
             } else {
                 ForEach(discovery.servers) { s in
@@ -266,7 +320,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             Image(systemName: "camera.fill").font(.largeTitle)
             Text("Нет доступа к камере").font(.headline)
-            Text("Разреши его в Настройках → DinoCam → Камера").font(.caption).foregroundStyle(.secondary)
+            Text("Разреши его в Настройках → skYCam → Камера").font(.caption).foregroundStyle(.secondary)
             Button("Открыть настройки") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
@@ -284,6 +338,7 @@ struct SettingsView: View {
     @Binding var fps: Int
     @Binding var quality: Double
     @Binding var mirror: Bool
+    @Binding var autoDark: Bool
     @Binding var port: Int
     @Environment(\.dismiss) private var dismiss
 
@@ -304,11 +359,18 @@ struct SettingsView: View {
                     Toggle("Отзеркалить картинку на ПК", isOn: $mirror)
                 }
                 Section {
+                    Toggle("Гасить экран после старта", isOn: $autoDark)
+                } header: {
+                    Text("Батарея")
+                } footer: {
+                    Text("Через 5 секунд после подключения экран станет чёрным, а яркость — минимальной. Камера продолжит работать. Коснись экрана, чтобы вернуть. Сворачивать приложение нельзя — iOS выключает камеру в фоне.")
+                }
+                Section {
                     Stepper("Порт: \(port)", value: $port, in: 1024...65535)
                 } header: {
                     Text("Подключение")
                 } footer: {
-                    Text("На компьютере должен быть запущен DinoCam (start.bat). Телефон и ПК — в одной Wi-Fi сети. Если тормозит — снизь разрешение или качество. 4K и 60 к/с сильно грузят Wi-Fi.")
+                    Text("На компьютере должна быть запущена программа skYCam. Телефон и ПК — в одной Wi-Fi сети. Если тормозит — снизь разрешение или качество. 4K и 60 к/с сильно грузят Wi-Fi.")
                 }
             }
             .navigationTitle("Настройки")

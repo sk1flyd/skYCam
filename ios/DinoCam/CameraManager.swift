@@ -246,6 +246,11 @@ final class CameraManager: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         }
     }
 
+    /// Отключить отрисовку превью (экономия батареи в тёмном режиме). Кадры на ПК идут дальше.
+    func setPreviewEnabled(_ on: Bool) {
+        DispatchQueue.main.async { self.previewLayer.connection?.isEnabled = on }
+    }
+
     func toggleTorch() {
         sessionQueue.async {
             guard let d = self.input?.device, d.hasTorch else { return }

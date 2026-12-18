@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Автопоиск компьютера с DinoCam в Wi-Fi сети (Bonjour: _dinocam._tcp).
+/// Автопоиск компьютера с skYCam в Wi-Fi сети (Bonjour: _skycam._tcp).
 final class Discovery: ObservableObject {
     struct Server: Identifiable, Hashable {
         let id: String
@@ -17,7 +17,7 @@ final class Discovery: ObservableObject {
         guard browser == nil else { return }
         let params = NWParameters()
         params.includePeerToPeer = false
-        let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_dinocam._tcp", domain: nil), using: params)
+        let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_skycam._tcp", domain: nil), using: params)
         b.browseResultsChangedHandler = { [weak self] results, _ in
             var list: [Server] = []
             for r in results {
@@ -25,7 +25,7 @@ final class Discovery: ObservableObject {
                       case let .bonjour(txt) = r.metadata,
                       let ip = txt.dictionary["ip"] else { continue }
                 let port = Int(txt.dictionary["port"] ?? "") ?? 8080
-                let pretty = name.replacingOccurrences(of: "DinoCam ", with: "")
+                let pretty = name.replacingOccurrences(of: "skYCam ", with: "")
                 list.append(Server(id: name, name: pretty, host: ip, port: port))
             }
             DispatchQueue.main.async { self?.servers = list.sorted { $0.name < $1.name } }
