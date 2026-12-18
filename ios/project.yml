@@ -8,7 +8,7 @@ targets:
     type: application
     platform: iOS
     sources:
-      - DinoCam
+      - SkYCam
     scheme: {}
     settings:
       base:
@@ -23,7 +23,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
     info:
-      path: DinoCam/Info.plist
+      path: SkYCam/Info.plist
       properties:
         CFBundleDisplayName: skYCam
         CFBundleName: skYCam

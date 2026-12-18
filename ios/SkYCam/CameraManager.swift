@@ -34,8 +34,8 @@ final class CameraManager: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     /// Можно ли сейчас отправлять кадр (контроль скорости).
     var canSend: (() -> Bool)?
 
-    private let sessionQueue = DispatchQueue(label: "dinocam.session")
-    private let videoQueue = DispatchQueue(label: "dinocam.video", qos: .userInteractive)
+    private let sessionQueue = DispatchQueue(label: "skycam.session")
+    private let videoQueue = DispatchQueue(label: "skycam.video", qos: .userInteractive)
     private let output = AVCaptureVideoDataOutput()
     private var input: AVCaptureDeviceInput?
     private let ciContext = CIContext(options: [.cacheIntermediates: false])

@@ -105,7 +105,7 @@ def ensure_cert(folder: Path, ips):
 
 def device_label(ua: str):
     u = ua.lower()
-    if "skycam" in u or "dinocam" in u or "cfnetwork" in u or "darwin" in u:
+    if "skycam" in u or "cfnetwork" in u or "darwin" in u:
         return "iPhone", "app"
     if "iphone" in u or "ipad" in u:
         return "iPhone", "browser"

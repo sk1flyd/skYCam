@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DinoCamApp: App {
+struct SkYCamApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
