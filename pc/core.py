@@ -1,8 +1,8 @@
 """
-DinoCam core: приём кадров с телефона, виртуальная камера, API для окна программы.
+skYCam core: приём кадров с телефона, виртуальная камера, API для окна программы.
 
 Порты:
-  8080  — приложение DinoCam на айфоне (ws://)
+  8080  — приложение skYCam на айфоне (ws://)
   8443  — браузер телефона (https://, запасной режим)
   127.0.0.1:<случайный> — интерфейс программы на ПК (только локально)
 """
@@ -23,9 +23,9 @@ import cv2
 import numpy as np
 from aiohttp import WSMsgType, web
 
-VERSION = "1.0"
+VERSION = "1.1"
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-DATA = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DinoCam"
+DATA = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "skYCam"
 
 DEFAULTS = {
     "width": 1280, "height": 720, "fps": 30,
@@ -85,7 +85,7 @@ def ensure_cert(folder: Path, ips):
     if crt.exists() and key.exists() and tag.exists() and tag.read_text() == want:
         return crt, key
     k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "DinoCam")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "skYCam")])
     san = [x509.DNSName("localhost")] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]
     now = datetime.datetime.now(datetime.timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
@@ -105,7 +105,7 @@ def ensure_cert(folder: Path, ips):
 
 def device_label(ua: str):
     u = ua.lower()
-    if "dinocam" in u or "cfnetwork" in u or "darwin" in u:
+    if "skycam" in u or "dinocam" in u or "cfnetwork" in u or "darwin" in u:
         return "iPhone", "app"
     if "iphone" in u or "ipad" in u:
         return "iPhone", "browser"
@@ -262,10 +262,10 @@ class Core:
             name = (socket.gethostname() or "PC")[:40]
             self.zc = Zeroconf()
             info = ServiceInfo(
-                "_dinocam._tcp.local.", f"DinoCam {name}._dinocam._tcp.local.",
+                "_skycam._tcp.local.", f"skYCam {name}._skycam._tcp.local.",
                 addresses=[socket.inet_aton(ip) for ip in self.ips], port=self.app_port,
                 properties={"ip": self.ips[0], "port": str(self.app_port)},
-                server=f"dinocam-{name.lower().replace(' ', '-')}.local.")
+                server=f"skycam-{name.lower().replace(' ', '-')}.local.")
             self.zc.register_service(info)
         except Exception as e:
             self.errors.append(f"Автопоиск не работает: {e}")
@@ -304,12 +304,12 @@ class Core:
                 k = ("paused", W, H)
                 out = idle_cache.get(k)
                 if out is None:
-                    out = idle_cache[k] = placeholder(W, H, "Video paused", "DinoCam")
+                    out = idle_cache[k] = placeholder(W, H, "Video paused", "skYCam")
             elif not self.live():
                 k = ("idle", W, H)
                 out = idle_cache.get(k)
                 if out is None:
-                    out = idle_cache[k] = placeholder(W, H, "Waiting for phone...", f"DinoCam  -  {self.ips[0]}")
+                    out = idle_cache[k] = placeholder(W, H, "Waiting for phone...", f"skYCam  -  {self.ips[0]}")
             else:
                 ck = (seq, W, H, s["mode"], s["mirror"], s["rotate"])
                 if ck != cached_key:
@@ -408,7 +408,7 @@ class Core:
                                 headers={"Cache-Control": "no-store"})
 
         async def ping(_):
-            return web.json_response({"ok": True, "name": "DinoCam", "version": VERSION})
+            return web.json_response({"ok": True, "name": "skYCam", "version": VERSION})
 
         async def frame_post(request):
             ip = request.remote or "?"
@@ -516,7 +516,7 @@ class Core:
         try:
             await web.TCPSite(pub_runner, "0.0.0.0", self.app_port).start()
         except OSError:
-            self.errors.append(f"Порт {self.app_port} занят — возможно, DinoCam уже запущен")
+            self.errors.append(f"Порт {self.app_port} занят — возможно, skYCam уже запущен")
         try:
             crt, key = ensure_cert(DATA / "cert", self.ips)
             ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)

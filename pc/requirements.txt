@@ -6,3 +6,5 @@ cryptography>=42
 qrcode>=7.4
 zeroconf>=0.131
 pywebview>=5.0
+pystray>=0.19
+pillow>=10

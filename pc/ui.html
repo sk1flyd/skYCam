@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>DinoCam</title>
+<title>skYCam</title>
 <style>
   :root {
     --bg: #0c110e;
@@ -42,6 +42,7 @@
     box-shadow: 0 2px 10px rgba(31, 191, 85, .25);
   }
   .logo svg { width: 18px; height: 18px; }
+  .brand .y { color: var(--accent); }
   .pill {
     display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
     background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; color: var(--muted);
@@ -261,7 +262,7 @@
 <header>
   <div class="brand">
     <div class="logo"><svg class="i"><use href="#i-cam"/></svg></div>
-    DinoCam
+    <span>sk<span class="y">Y</span>Cam</span>
   </div>
   <div class="pill" id="pill"><span class="dot"></span><span id="pillText">Ожидание телефона</span></div>
   <div class="spacer"></div>
@@ -279,10 +280,10 @@
     <div class="empty" id="empty">
       <div class="big"><svg class="i"><use href="#i-phone"/></svg></div>
       <h2 id="emptyTitle">Ждём телефон</h2>
-      <p id="emptyText">Открой DinoCam на айфоне — этот компьютер появится в списке сам.</p>
+      <p id="emptyText">Открой skYCam на айфоне — этот компьютер появится в списке сам.</p>
       <div class="steps" id="steps">
         <div class="step"><b>1</b><span>Одна Wi-Fi сеть</span><br>телефон и компьютер</div>
-        <div class="step"><b>2</b><span>Открой DinoCam</span><br>на айфоне</div>
+        <div class="step"><b>2</b><span>Открой skYCam</span><br>на айфоне</div>
         <div class="step"><b>3</b><span>Нажми «<i id="hostStep">ПК</i>»</span><br>и затем «Старт»</div>
       </div>
     </div>
@@ -315,7 +316,7 @@
     </div>
 
     <div class="pane" id="pane-connect">
-      <h4>Приложение DinoCam</h4>
+      <h4>Приложение skYCam</h4>
       <div class="card">
         <div class="hint">Телефон найдёт компьютер сам. Если не нашёл — введи в приложении один из адресов:</div>
         <div id="ipList"></div>
@@ -329,6 +330,8 @@
       </div>
       <h4>Как выбрать камеру</h4>
       <div class="card"><div class="hint">В Discord, Zoom, Teams, OBS или браузере выбери камеру <b>OBS Virtual Camera</b>.</div></div>
+      <h4>Работа в фоне</h4>
+      <div class="card"><div class="hint">Крестик окна не выключает skYCam — программа уходит в трей (стрелочка возле часов) и камера продолжает работать. Выйти полностью — правой кнопкой по значку в трее → <b>Выход</b>.</div></div>
     </div>
   </aside>
 </main>
@@ -480,7 +483,7 @@ function render(s) {
         <div class="sub">${c.kind === 'app' ? 'приложение' : 'браузер'} · ${esc(c.ip)} · ${ago(c.since)}</div>
       </div>
       <button class="icon-btn" title="Отключить" data-kick="${esc(c.id)}"><svg class="i"><use href="#i-unplug"/></svg></button>
-    </div>`).join('') : '<div class="no-devices">Пока никого.<br>Открой DinoCam на телефоне.</div>';
+    </div>`).join('') : '<div class="no-devices">Пока никого.<br>Открой skYCam на телефоне.</div>';
   document.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => { await api('/api/kick', { id: b.dataset.kick }); toast('Отключено'); refresh(); });
   $('btnEnd').disabled = !clients.length;
 
@@ -491,7 +494,7 @@ function render(s) {
   $('vcamHint').innerHTML = s.vcam.ok
     ? `Работает · <b>${st.width}×${st.height}</b> · <b>${st.fps} к/с</b>. Выбирай её в Discord, Zoom, OBS.`
     : s.vcam.starting ? '' :
-      'Нужен драйвер <b>OBS Virtual Camera</b>: установи OBS Studio. Если OBS уже стоит — открой его, нажми «Запустить виртуальную камеру», затем «Остановить» и закрой. DinoCam подключится сам.';
+      'Нужен драйвер <b>OBS Virtual Camera</b>: установи OBS Studio. Если OBS уже стоит — открой его, нажми «Запустить виртуальную камеру», затем «Остановить» и закрой. skYCam подключится сам.';
 
   // статы
   $('stFps').textContent = s.rx_fps;
@@ -532,7 +535,7 @@ function render(s) {
     $('steps').style.display = 'none';
   } else {
     $('emptyTitle').textContent = 'Ждём телефон';
-    $('emptyText').textContent = 'Открой DinoCam на айфоне — этот компьютер появится в списке сам.';
+    $('emptyText').textContent = 'Открой skYCam на айфоне — этот компьютер появится в списке сам.';
     $('steps').style.display = '';
   }
 }
