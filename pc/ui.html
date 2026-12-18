@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>DinoCam</title>
+<style>
+  :root {
+    --bg: #0c110e;
+    --surface: #131a15;
+    --surface-2: #19221c;
+    --surface-3: #212c25;
+    --border: #243029;
+    --text: #e8f2ea;
+    --muted: #8fa596;
+    --faint: #5d6f63;
+    --accent: #6fdc8c;
+    --accent-ink: #072210;
+    --accent-soft: rgba(111, 220, 140, .14);
+    --danger: #e5534b;
+    --warn: #e8b04a;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: grid; grid-template-rows: 56px 1fr 84px; overflow: hidden; user-select: none;
+  }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+  /* ─── верхняя панель ─── */
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 0 18px;
+    border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; letter-spacing: .2px; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+    background: linear-gradient(160deg, #1fbf55, #2e8060); color: #eafff0;
+    box-shadow: 0 2px 10px rgba(31, 191, 85, .25);
+  }
+  .logo svg { width: 18px; height: 18px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; color: var(--muted);
+    transition: .2s;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .pill.on { color: var(--accent); background: var(--accent-soft); border-color: rgba(111, 220, 140, .3); }
+  .pill.on .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(111, 220, 140, .2); animation: pulse 2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(111, 220, 140, 0); } }
+  .spacer { flex: 1; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: 13px;
+    transition: .15s;
+  }
+  .chip:hover { color: var(--text); background: var(--surface-3); }
+  .chip svg.i { width: 16px; height: 16px; }
+  .chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ─── центр ─── */
+  main { display: grid; grid-template-columns: 1fr 330px; gap: 14px; padding: 14px; min-height: 0; }
+  .stage {
+    position: relative; border-radius: 18px; overflow: hidden; background: #070a08;
+    border: 1px solid var(--border); min-height: 0;
+  }
+  #preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .badge {
+    position: absolute; top: 14px; left: 14px; display: none; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: .6px;
+    background: rgba(229, 83, 75, .92); color: #fff;
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+  .stage.live .badge { display: inline-flex; }
+  .nametag {
+    position: absolute; left: 14px; bottom: 14px; display: none; align-items: center; gap: 8px;
+    padding: 7px 12px; border-radius: 10px; background: rgba(8, 12, 9, .72); backdrop-filter: blur(10px);
+    font-size: 13px;
+  }
+  .nametag svg.i { width: 16px; height: 16px; color: var(--accent); }
+  .nametag .sep { color: var(--faint); }
+  .stage.live .nametag { display: inline-flex; }
+  .vcam-tag {
+    position: absolute; right: 14px; bottom: 14px; display: none; align-items: center; gap: 7px;
+    padding: 7px 12px; border-radius: 10px; background: rgba(8, 12, 9, .72); backdrop-filter: blur(10px);
+    font-size: 12px; color: var(--muted);
+  }
+  .stage.live .vcam-tag { display: inline-flex; }
+  .vcam-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+  .vcam-tag.ok .dot { background: var(--accent); }
+
+  .empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 30px; gap: 10px;
+    background: radial-gradient(ellipse at 50% 35%, #15251a 0%, #0b100c 70%);
+  }
+  .stage.live .empty { display: none; }
+  .empty .big {
+    width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 8px;
+    background: var(--accent-soft); color: var(--accent); position: relative;
+  }
+  .empty .big::after {
+    content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 2px solid rgba(111, 220, 140, .18);
+    animation: ring 2.4s ease-out infinite;
+  }
+  @keyframes ring { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+  .empty .big svg.i { width: 40px; height: 40px; stroke-width: 1.6; }
+  .empty h2 { font-size: 22px; font-weight: 650; }
+  .empty p { color: var(--muted); max-width: 440px; }
+  .steps { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; justify-content: center; }
+  .step {
+    width: 190px; padding: 14px; border-radius: 12px; background: rgba(25, 34, 28, .8); border: 1px solid var(--border);
+    text-align: left; font-size: 13px; color: var(--muted);
+  }
+  .step b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; margin-bottom: 8px;
+    background: var(--accent); color: var(--accent-ink); font-size: 12px; }
+  .step span { color: var(--text); }
+
+  /* ─── правая панель ─── */
+  aside {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .tabs { display: flex; gap: 4px; padding: 10px; border-bottom: 1px solid var(--border); }
+  .tab { flex: 1; padding: 8px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 13px; transition: .15s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--surface-3); color: var(--text); }
+  .tab .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px;
+    background: var(--accent); color: var(--accent-ink); font-size: 11px; line-height: 18px; }
+  .tab .n.zero { background: var(--surface-3); color: var(--muted); }
+  .pane { flex: 1; overflow: auto; padding: 14px; display: none; flex-direction: column; gap: 14px; }
+  .pane.active { display: flex; }
+  .pane::-webkit-scrollbar { width: 8px; }
+  .pane::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 4px; }
+  h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); font-weight: 700; margin-bottom: -4px; }
+
+  .device {
+    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--border);
+  }
+  .avatar { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; position: relative;
+    background: var(--accent-soft); color: var(--accent); }
+  .avatar::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--faint); border: 2px solid var(--surface-2); }
+  .device.active .avatar::after { background: var(--accent); }
+  .device .meta { flex: 1; min-width: 0; }
+  .device .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .device .fps { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .device .fps.idle { background: var(--surface-3); color: var(--muted); }
+  .device .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); transition: .15s; }
+  .icon-btn:hover { background: rgba(229, 83, 75, .15); color: var(--danger); }
+  .icon-btn svg.i { width: 17px; height: 17px; }
+  .no-devices { text-align: center; color: var(--muted); padding: 22px 10px; border: 1px dashed var(--border); border-radius: 12px; font-size: 13px; }
+
+  .card { padding: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
+  .status-dot.ok { background: var(--accent); }
+  .status-dot.err { background: var(--danger); }
+  .status-dot.wait { background: var(--warn); }
+  .card .title { font-weight: 600; }
+  .card .hint { font-size: 12px; color: var(--muted); }
+  .card .hint b { color: var(--text); font-weight: 600; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { padding: 10px; border-radius: 10px; background: var(--surface-3); }
+  .stat .v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 11px; color: var(--muted); }
+  .ip-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 10px;
+    background: var(--surface-3); font-variant-numeric: tabular-nums; cursor: pointer; transition: .15s; }
+  .ip-row:hover { background: #29362d; }
+  .ip-row svg.i { width: 15px; height: 15px; color: var(--muted); }
+  .qr { display: flex; gap: 12px; align-items: center; }
+  .qr img { width: 104px; height: 104px; border-radius: 10px; background: #fff; padding: 6px; flex: none; }
+  .qr .hint { word-break: break-all; }
+  .err-box { padding: 10px 12px; border-radius: 10px; background: rgba(229, 83, 75, .1); border: 1px solid rgba(229, 83, 75, .3);
+    color: #f3a19c; font-size: 12px; }
+
+  /* ─── нижняя панель (как в Zoom) ─── */
+  footer {
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 18px;
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .group { display: flex; gap: 4px; align-items: center; }
+  .group:last-child { justify-content: flex-end; }
+  .tool {
+    position: relative; min-width: 76px; height: 64px; padding: 6px 10px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    color: var(--text); font-size: 12px; transition: .15s;
+  }
+  .tool:hover { background: var(--surface-3); }
+  .tool svg.i { width: 22px; height: 22px; }
+  .tool .lbl { color: var(--muted); white-space: nowrap; }
+  .tool:hover .lbl { color: var(--text); }
+  .tool.on svg.i { color: var(--accent); }
+  .tool.off svg.i { color: var(--danger); }
+  .tool .caret { position: absolute; top: 9px; right: 6px; width: 11px !important; height: 11px !important; color: var(--faint); }
+  .divider { width: 1px; height: 36px; background: var(--border); margin: 0 8px; }
+  .end {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 10px;
+    background: var(--danger); color: #fff; font-weight: 600; transition: .15s;
+  }
+  .end:hover { filter: brightness(1.1); }
+  .end:disabled { background: var(--surface-3); color: var(--faint); cursor: default; filter: none; }
+  .end svg.i { width: 18px; height: 18px; }
+
+  /* выпадающее меню */
+  .menu {
+    position: fixed; z-index: 20; min-width: 200px; padding: 6px; border-radius: 12px;
+    background: #1d2720; border: 1px solid #2d3a31; box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+    display: none; animation: pop .12s ease-out;
+  }
+  @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
+  .menu.open { display: block; }
+  .menu .head { padding: 8px 10px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); font-weight: 700; }
+  .menu .item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; text-align: left; }
+  .menu .item:hover { background: var(--surface-3); }
+  .menu .item .ck { width: 16px; height: 16px; color: var(--accent); visibility: hidden; }
+  .menu .item.sel .ck { visibility: visible; }
+  .menu .item small { margin-left: auto; color: var(--faint); font-size: 12px; }
+
+  /* тост */
+  .toast {
+    position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(10px); opacity: 0;
+    padding: 10px 16px; border-radius: 10px; background: #1d2720; border: 1px solid #2d3a31;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .4); display: flex; gap: 8px; align-items: center;
+    transition: .2s; pointer-events: none; font-size: 13px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast svg.i { width: 16px; height: 16px; color: var(--accent); }
+
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr 290px; } .tool { min-width: 64px; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-video" viewBox="0 0 24 24"><path d="m16 13 5.2 3.1a.5.5 0 0 0 .8-.4V8.3a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+    <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.25-3.06a.5.5 0 0 1 .75.43v8.26"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><path d="M12 20v2M12 14v2M12 8v2M12 2v2"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-fill" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="7" y="8" width="10" height="8" rx="1"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+    <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m19 5 3-3M2 22l3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.86a10 10 0 0 1 14 0M8.5 16.43a5 5 0 0 1 7 0"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+    <symbol id="i-cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="brand">
+    <div class="logo"><svg class="i"><use href="#i-cam"/></svg></div>
+    DinoCam
+  </div>
+  <div class="pill" id="pill"><span class="dot"></span><span id="pillText">Ожидание телефона</span></div>
+  <div class="spacer"></div>
+  <button class="chip" id="ipChip" title="Скопировать IP"><svg class="i"><use href="#i-wifi"/></svg>IP <b id="ipMain">—</b></button>
+  <div class="chip" title="Имя компьютера в приложении"><svg class="i"><use href="#i-monitor"/></svg><b id="host">—</b></div>
+</header>
+
+<main>
+  <section class="stage" id="stage">
+    <img id="preview" alt="">
+    <div class="badge">LIVE</div>
+    <div class="nametag"><svg class="i"><use href="#i-phone"/></svg><span id="tagName">iPhone</span><span class="sep">·</span><span id="tagSize"></span><span class="sep">·</span><span id="tagFps"></span></div>
+    <div class="vcam-tag"><span class="dot"></span><span id="tagVcam">Виртуальная камера</span></div>
+
+    <div class="empty" id="empty">
+      <div class="big"><svg class="i"><use href="#i-phone"/></svg></div>
+      <h2 id="emptyTitle">Ждём телефон</h2>
+      <p id="emptyText">Открой DinoCam на айфоне — этот компьютер появится в списке сам.</p>
+      <div class="steps" id="steps">
+        <div class="step"><b>1</b><span>Одна Wi-Fi сеть</span><br>телефон и компьютер</div>
+        <div class="step"><b>2</b><span>Открой DinoCam</span><br>на айфоне</div>
+        <div class="step"><b>3</b><span>Нажми «<i id="hostStep">ПК</i>»</span><br>и затем «Старт»</div>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="tabs">
+      <button class="tab active" data-pane="devices">Устройства <span class="n zero" id="devCount">0</span></button>
+      <button class="tab" data-pane="connect">Подключение</button>
+    </div>
+
+    <div class="pane active" id="pane-devices">
+      <h4>Телефоны</h4>
+      <div id="devices"></div>
+
+      <h4>Виртуальная камера</h4>
+      <div class="card">
+        <div class="row"><span class="status-dot wait" id="vcamDot"></span><span class="title" id="vcamTitle">Запуск…</span></div>
+        <div class="hint" id="vcamHint"></div>
+      </div>
+
+      <h4>Поток</h4>
+      <div class="stat-grid">
+        <div class="stat"><div class="v" id="stFps">0</div><div class="k">кадров/с с телефона</div></div>
+        <div class="stat"><div class="v" id="stOut">—</div><div class="k">выход камеры</div></div>
+        <div class="stat"><div class="v" id="stIn">—</div><div class="k">кадр с телефона</div></div>
+        <div class="stat"><div class="v" id="stMode">—</div><div class="k">режим</div></div>
+      </div>
+      <div id="errors"></div>
+    </div>
+
+    <div class="pane" id="pane-connect">
+      <h4>Приложение DinoCam</h4>
+      <div class="card">
+        <div class="hint">Телефон найдёт компьютер сам. Если не нашёл — введи в приложении один из адресов:</div>
+        <div id="ipList"></div>
+      </div>
+      <h4>Без приложения (браузер)</h4>
+      <div class="card">
+        <div class="qr">
+          <img id="qr" alt="QR">
+          <div class="hint">Наведи камеру телефона или открой в Safari / Chrome:<br><b id="httpsUrl"></b><br><br>Браузер предупредит о сертификате — нажми «Подробнее → Посетить сайт».</div>
+        </div>
+      </div>
+      <h4>Как выбрать камеру</h4>
+      <div class="card"><div class="hint">В Discord, Zoom, Teams, OBS или браузере выбери камеру <b>OBS Virtual Camera</b>.</div></div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <div class="group">
+    <button class="tool on" id="btnVideo"><svg class="i"><use href="#i-video"/></svg><span class="lbl">Остановить видео</span></button>
+    <button class="tool" id="btnMirror"><svg class="i"><use href="#i-mirror"/></svg><span class="lbl">Зеркало</span></button>
+    <button class="tool" id="btnRotate"><svg class="i"><use href="#i-rotate"/></svg><span class="lbl">Поворот 0°</span></button>
+  </div>
+  <div class="group">
+    <button class="tool" id="btnMode"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Вписать</span></button>
+    <div class="divider"></div>
+    <button class="tool" id="btnRes" data-menu="menuRes"><svg class="i caret"><use href="#i-chev"/></svg><svg class="i"><use href="#i-monitor"/></svg><span class="lbl" id="lblRes">720p</span></button>
+    <button class="tool" id="btnFps" data-menu="menuFps"><svg class="i caret"><use href="#i-chev"/></svg><svg class="i"><use href="#i-gauge"/></svg><span class="lbl" id="lblFps">30 к/с</span></button>
+  </div>
+  <div class="group">
+    <button class="end" id="btnEnd" disabled><svg class="i"><use href="#i-unplug"/></svg>Отключить</button>
+  </div>
+</footer>
+
+<div class="menu" id="menuRes">
+  <div class="head">Разрешение камеры</div>
+  <button class="item" data-res="480p"><svg class="i ck"><use href="#i-check"/></svg>480p<small>854×480</small></button>
+  <button class="item" data-res="720p"><svg class="i ck"><use href="#i-check"/></svg>720p HD<small>1280×720</small></button>
+  <button class="item" data-res="1080p"><svg class="i ck"><use href="#i-check"/></svg>1080p Full HD<small>1920×1080</small></button>
+</div>
+<div class="menu" id="menuFps">
+  <div class="head">Частота кадров</div>
+  <button class="item" data-fps="15"><svg class="i ck"><use href="#i-check"/></svg>15 к/с<small>экономно</small></button>
+  <button class="item" data-fps="24"><svg class="i ck"><use href="#i-check"/></svg>24 к/с<small>кино</small></button>
+  <button class="item" data-fps="30"><svg class="i ck"><use href="#i-check"/></svg>30 к/с<small>стандарт</small></button>
+  <button class="item" data-fps="60"><svg class="i ck"><use href="#i-check"/></svg>60 к/с<small>плавно</small></button>
+</div>
+
+<div class="toast" id="toast"><svg class="i"><use href="#i-check"/></svg><span id="toastText"></span></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let S = null;          // последнее состояние
+let busy = false;
+
+// ── превью (MJPEG) ──
+const img = $('preview');
+function attachPreview() { img.src = '/preview.mjpg?t=' + Date.now(); }
+img.onerror = () => setTimeout(attachPreview, 1000);
+attachPreview();
+
+// ── вкладки ──
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.pane));
+});
+
+// ── тост ──
+let toastT;
+function toast(text) {
+  $('toastText').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => $('toast').classList.remove('show'), 1800);
+}
+
+// ── API ──
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return r.json();
+}
+async function setSettings(patch, msg) {
+  await api('/api/settings', patch);
+  if (msg) toast(msg);
+  refresh();
+}
+
+// ── меню ──
+function closeMenus() { document.querySelectorAll('.menu').forEach(m => m.classList.remove('open')); }
+document.querySelectorAll('[data-menu]').forEach(btn => btn.onclick = e => {
+  e.stopPropagation();
+  const m = $(btn.dataset.menu), was = m.classList.contains('open');
+  closeMenus();
+  if (was) return;
+  m.classList.add('open');
+  const r = btn.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left + r.width / 2 - m.offsetWidth / 2)) + 'px';
+  m.style.top = (r.top - m.offsetHeight - 8) + 'px';
+});
+document.addEventListener('click', closeMenus);
+document.querySelectorAll('[data-res]').forEach(b => b.onclick = () => setSettings({ resolution: b.dataset.res }, 'Разрешение: ' + b.dataset.res));
+document.querySelectorAll('[data-fps]').forEach(b => b.onclick = () => setSettings({ fps: +b.dataset.fps }, b.dataset.fps + ' кадров в секунду'));
+
+// ── кнопки ──
+$('btnVideo').onclick = () => setSettings({ video_on: !S.settings.video_on }, S.settings.video_on ? 'Видео остановлено' : 'Видео включено');
+$('btnMirror').onclick = () => setSettings({ mirror: !S.settings.mirror }, S.settings.mirror ? 'Зеркало выключено' : 'Зеркало включено');
+$('btnRotate').onclick = () => setSettings({ rotate: (S.settings.rotate + 90) % 360 });
+$('btnMode').onclick = () => setSettings({ mode: S.settings.mode === 'fit' ? 'fill' : 'fit' }, S.settings.mode === 'fit' ? 'Режим: заполнить кадр' : 'Режим: вписать целиком');
+$('btnEnd').onclick = async () => {
+  for (const c of (S?.clients || [])) await api('/api/kick', { id: c.id });
+  toast('Телефон отключён');
+  refresh();
+};
+$('ipChip').onclick = () => copy(S?.ips?.[0] || '');
+function copy(text) {
+  if (!text) return;
+  navigator.clipboard?.writeText(text).then(() => toast('Скопировано: ' + text)).catch(() => toast(text));
+}
+
+// ── отрисовка ──
+function ago(ts) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  if (s < 60) return s + ' с';
+  const m = Math.floor(s / 60);
+  return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин';
+}
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+let ipKey = '', qrLoaded = false;
+function render(s) {
+  S = s;
+  const st = s.settings, clients = s.clients;
+  const active = clients.find(c => c.active) || clients[0];
+
+  // верх
+  $('ipMain').textContent = s.ips[0];
+  $('host').textContent = s.host;
+  $('hostStep').textContent = s.host;
+  const pill = $('pill');
+  pill.classList.toggle('on', s.live && st.video_on);
+  $('pillText').textContent = !s.live ? (clients.length ? 'Телефон подключён, ждём кадры' : 'Ожидание телефона')
+    : st.video_on ? 'Трансляция идёт' : 'Видео на паузе';
+
+  // сцена
+  $('stage').classList.toggle('live', s.live);
+  if (active) {
+    $('tagName').textContent = active.label;
+    $('tagSize').textContent = s.frame;
+    $('tagFps').textContent = s.rx_fps + ' к/с';
+  }
+  document.querySelector('.vcam-tag').classList.toggle('ok', s.vcam.ok);
+  $('tagVcam').textContent = s.vcam.ok ? 'Виртуальная камера · ' + st.resolution : 'Вирт. камера не запущена';
+
+  // устройства
+  $('devCount').textContent = clients.length;
+  $('devCount').classList.toggle('zero', !clients.length);
+  $('devices').innerHTML = clients.length ? clients.map(c => `
+    <div class="device ${c.active ? 'active' : ''}">
+      <div class="avatar"><svg class="i"><use href="#${c.kind === 'app' ? 'i-phone' : 'i-globe'}"/></svg></div>
+      <div class="meta">
+        <div class="name">${esc(c.label)}<span class="fps ${c.active ? '' : 'idle'}">${c.active ? c.fps + ' к/с' : 'пауза'}</span></div>
+        <div class="sub">${c.kind === 'app' ? 'приложение' : 'браузер'} · ${esc(c.ip)} · ${ago(c.since)}</div>
+      </div>
+      <button class="icon-btn" title="Отключить" data-kick="${esc(c.id)}"><svg class="i"><use href="#i-unplug"/></svg></button>
+    </div>`).join('') : '<div class="no-devices">Пока никого.<br>Открой DinoCam на телефоне.</div>';
+  document.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => { await api('/api/kick', { id: b.dataset.kick }); toast('Отключено'); refresh(); });
+  $('btnEnd').disabled = !clients.length;
+
+  // виртуальная камера
+  const vd = $('vcamDot');
+  vd.className = 'status-dot ' + (s.vcam.ok ? 'ok' : s.vcam.starting ? 'wait' : 'err');
+  $('vcamTitle').textContent = s.vcam.ok ? (s.vcam.device || 'OBS Virtual Camera') : s.vcam.starting ? 'Запуск…' : 'Не запущена';
+  $('vcamHint').innerHTML = s.vcam.ok
+    ? `Работает · <b>${st.width}×${st.height}</b> · <b>${st.fps} к/с</b>. Выбирай её в Discord, Zoom, OBS.`
+    : s.vcam.starting ? '' :
+      'Нужен драйвер <b>OBS Virtual Camera</b>: установи OBS Studio. Если OBS уже стоит — открой его, нажми «Запустить виртуальную камеру», затем «Остановить» и закрой. DinoCam подключится сам.';
+
+  // статы
+  $('stFps').textContent = s.rx_fps;
+  $('stOut').textContent = st.resolution;
+  $('stIn').textContent = s.frame || '—';
+  $('stMode').textContent = st.mode === 'fit' ? 'Вписать' : 'Заполнить';
+  $('errors').innerHTML = s.errors.map(e => `<div class="err-box">${esc(e)}</div>`).join('');
+
+  // подключение
+  const k = s.ips.join(',') + s.app_port;
+  if (k !== ipKey) {
+    ipKey = k;
+    $('ipList').innerHTML = s.ips.map(ip => `<div class="ip-row" data-ip="${ip}"><span>${ip}</span><svg class="i"><use href="#i-copy"/></svg></div>`).join('');
+    document.querySelectorAll('[data-ip]').forEach(r => r.onclick = () => copy(r.dataset.ip));
+    $('httpsUrl').textContent = s.https_url;
+    $('qr').src = '/api/qr.svg?t=' + Date.now();
+  }
+
+  // тулбар
+  const v = $('btnVideo');
+  v.classList.toggle('on', st.video_on); v.classList.toggle('off', !st.video_on);
+  v.querySelector('use').setAttribute('href', st.video_on ? '#i-video' : '#i-video-off');
+  v.querySelector('.lbl').textContent = st.video_on ? 'Остановить видео' : 'Включить видео';
+  $('btnMirror').classList.toggle('on', st.mirror);
+  $('btnRotate').classList.toggle('on', st.rotate !== 0);
+  $('btnRotate').querySelector('.lbl').textContent = 'Поворот ' + st.rotate + '°';
+  $('btnMode').querySelector('use').setAttribute('href', st.mode === 'fit' ? '#i-fit' : '#i-fill');
+  $('btnMode').querySelector('.lbl').textContent = st.mode === 'fit' ? 'Вписать' : 'Заполнить';
+  $('lblRes').textContent = st.resolution;
+  $('lblFps').textContent = st.fps + ' к/с';
+  document.querySelectorAll('[data-res]').forEach(b => b.classList.toggle('sel', b.dataset.res === st.resolution));
+  document.querySelectorAll('[data-fps]').forEach(b => b.classList.toggle('sel', +b.dataset.fps === st.fps));
+
+  // пустой экран
+  if (!s.live && clients.length) {
+    $('emptyTitle').textContent = 'Телефон подключён';
+    $('emptyText').textContent = 'Нажми «Старт» в приложении на телефоне, чтобы пошла картинка.';
+    $('steps').style.display = 'none';
+  } else {
+    $('emptyTitle').textContent = 'Ждём телефон';
+    $('emptyText').textContent = 'Открой DinoCam на айфоне — этот компьютер появится в списке сам.';
+    $('steps').style.display = '';
+  }
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try { render(await api('/api/state')); } catch (e) {}
+  busy = false;
+}
+refresh();
+setInterval(refresh, 600);
+document.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>

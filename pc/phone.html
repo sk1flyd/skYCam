@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f0c">
+<title>DinoCam</title>
+<style>
+  :root { --acc:#6fdc8c; --bg:#0b0f0c; --panel:rgba(18,24,20,.88); --txt:#e8f2ea; --mut:#8fa596; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+    font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  video { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; }
+  video.mirror { transform:scaleX(-1); }
+  .top { position:fixed; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;
+    display:flex; align-items:center; gap:10px; background:linear-gradient(#000a,#0000); }
+  .logo { font-weight:700; letter-spacing:.3px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#d9534f; flex:none; }
+  .dot.ok { background:var(--acc); box-shadow:0 0 8px var(--acc); }
+  .status { font-size:13px; color:var(--mut); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stats { font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .panel { position:fixed; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px);
+    background:var(--panel); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-radius:18px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  button { flex:1; border:0; border-radius:12px; padding:13px 10px; font:inherit; font-weight:600;
+    background:#26312a; color:var(--txt); }
+  button.main { background:var(--acc); color:#08240f; }
+  button.main.stop { background:#e06666; color:#2a0808; }
+  button.icon { flex:none; width:50px; font-size:20px; padding:10px 0; }
+  select { flex:1; min-width:0; background:#26312a; color:var(--txt); border:0; border-radius:10px;
+    padding:9px 6px; font:inherit; font-size:14px; }
+  label { font-size:13px; color:var(--mut); display:flex; align-items:center; gap:6px; }
+  input[type=range] { flex:1; accent-color:var(--acc); }
+  input[type=checkbox] { width:18px; height:18px; accent-color:var(--acc); }
+  details summary { color:var(--mut); font-size:13px; cursor:pointer; list-style:none; text-align:center; }
+  details[open] summary { margin-bottom:8px; }
+  .settings { display:flex; flex-direction:column; gap:8px; }
+  .hint { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
+    padding:30px; color:var(--mut); pointer-events:none; line-height:1.5; }
+  .hint b { color:var(--txt); font-size:22px; display:block; margin-bottom:8px; }
+  .hidden { display:none !important; }
+  .panel.min .full { display:none; }
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div class="hint" id="hint"><div><b>🦖 DinoCam</b>Нажми «Старт», разреши доступ к камере.<br>Для веб-камеры лучше держать телефон горизонтально.</div></div>
+
+<div class="top">
+  <div class="dot" id="dot"></div>
+  <div class="logo">DinoCam</div>
+  <div class="status" id="status">Не подключено</div>
+  <div class="stats" id="stats"></div>
+</div>
+
+<div class="panel" id="panel">
+  <div class="row">
+    <button class="main" id="start">▶ Старт</button>
+    <button class="icon" id="flip" title="Сменить камеру">🔄</button>
+    <button class="icon" id="hide" title="Свернуть">▾</button>
+  </div>
+  <details class="full">
+    <summary>⚙️ Настройки</summary>
+    <div class="settings">
+      <div class="row">
+        <select id="res">
+          <option value="640x480">480p</option>
+          <option value="1280x720" selected>720p</option>
+          <option value="1920x1080">1080p</option>
+        </select>
+        <select id="fps">
+          <option value="15">15 к/с</option>
+          <option value="24">24 к/с</option>
+          <option value="30" selected>30 к/с</option>
+        </select>
+        <select id="rot">
+          <option value="0" selected>0°</option>
+          <option value="90">90°</option>
+          <option value="180">180°</option>
+          <option value="270">270°</option>
+        </select>
+      </div>
+      <label>Качество <input type="range" id="q" min="0.4" max="0.95" step="0.05" value="0.75"><span id="qv">75%</span></label>
+      <label><input type="checkbox" id="mirror"> Отзеркалить картинку на ПК</label>
+    </div>
+  </details>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('v');
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+
+let stream = null, running = false, facing = 'environment';
+let transport = null, ws = null, inflight = 0, encoding = false;
+const MAX_INFLIGHT = 2;
+let lastSend = 0, frames = 0, bytes = 0, statT = performance.now();
+let wakeLock = null, reconnectTimer = null;
+
+// сохранение настроек
+const SETTINGS = ['res', 'fps', 'rot', 'q', 'mirror'];
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem('dinocam') || '{}');
+    SETTINGS.forEach(k => { if (s[k] !== undefined) { const el = $(k); el.type === 'checkbox' ? el.checked = s[k] : el.value = s[k]; } });
+    if (s.facing) facing = s.facing;
+  } catch (e) {}
+}
+function saveSettings() {
+  try {
+    const s = { facing };
+    SETTINGS.forEach(k => { const el = $(k); s[k] = el.type === 'checkbox' ? el.checked : el.value; });
+    localStorage.setItem('dinocam', JSON.stringify(s));
+  } catch (e) {}
+}
+
+function setStatus(text, ok = false) {
+  $('status').textContent = text;
+  $('dot').classList.toggle('ok', ok);
+}
+
+// ── камера ──
+function stopTracks() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+async function openCamera() {
+  stopTracks();
+  const [w, h] = $('res').value.split('x').map(Number);
+  const fps = +$('fps').value;
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: facing }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps, max: fps } }
+  });
+  video.srcObject = stream;
+  video.classList.toggle('mirror', facing === 'user');
+  await video.play();
+  $('hint').classList.add('hidden');
+}
+
+// ── связь с ПК ──
+function connectWs() {
+  return new Promise(resolve => {
+    let done = false, s;
+    const finish = v => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
+    try { s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
+    catch (e) { resolve(null); return; }
+    s.binaryType = 'arraybuffer';
+    const t = setTimeout(() => { try { s.close(); } catch (e) {} finish(null); }, 3000);
+    s.onopen = () => finish(s);
+    s.onerror = () => finish(null);
+  });
+}
+function scheduleReconnect(ms) {
+  transport = null;
+  clearTimeout(reconnectTimer);
+  if (running) reconnectTimer = setTimeout(connect, ms);
+}
+async function connect() {
+  if (!running) return;
+  setStatus('Подключение…');
+  inflight = 0;
+  // 1) WebSocket (быстрее). iOS Safari иногда не пускает wss с самоподписанным сертификатом,
+  // 2) поэтому запасной вариант — обычные HTTPS-запросы.
+  const s = await connectWs();
+  if (!running) { s && s.close(); return; }
+  if (s) {
+    ws = s; transport = 'ws';
+    ws.onmessage = () => { inflight = Math.max(0, inflight - 1); };
+    ws.onclose = () => { if (ws === s) { ws = null; setStatus('Связь потеряна, переподключаюсь…'); scheduleReconnect(1000); } };
+    setStatus('Подключено · WebSocket', true);
+    return;
+  }
+  try {
+    const r = await fetch('/ping', { cache: 'no-store' });
+    if (!r.ok) throw 0;
+    transport = 'http';
+    setStatus('Подключено · HTTPS', true);
+  } catch (e) {
+    setStatus('Нет связи с ПК — DinoCam запущен?');
+    scheduleReconnect(2000);
+  }
+}
+
+// ── отправка кадров ──
+function grab() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const rot = +$('rot').value;
+  const swap = rot === 90 || rot === 270;
+  const cw = swap ? vh : vw, ch = swap ? vw : vh;
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  ctx.save();
+  ctx.translate(cw / 2, ch / 2);
+  if ($('mirror').checked) ctx.scale(-1, 1);
+  ctx.rotate(rot * Math.PI / 180);
+  ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+  ctx.restore();
+  encoding = true;
+  canvas.toBlob(blob => { encoding = false; if (blob && running) send(blob); }, 'image/jpeg', +$('q').value);
+}
+async function send(blob) {
+  if (transport === 'ws' && ws && ws.readyState === 1) {
+    inflight++; frames++; bytes += blob.size;
+    ws.send(blob);
+  } else if (transport === 'http') {
+    inflight++; frames++; bytes += blob.size;
+    try {
+      const r = await fetch('/frame', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
+      if (!r.ok && r.status !== 400) throw 0;
+    } catch (e) {
+      if (transport === 'http') { setStatus('Нет связи с ПК'); scheduleReconnect(1500); }
+    } finally { inflight = Math.max(0, inflight - 1); }
+  }
+}
+function loop(now) {
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (now - statT >= 1000) {
+    const sec = (now - statT) / 1000;
+    $('stats').textContent = transport ? `${Math.round(frames / sec)} к/с · ${(bytes * 8 / sec / 1e6).toFixed(1)} Мбит` : '';
+    frames = 0; bytes = 0; statT = now;
+  }
+  const interval = 1000 / +$('fps').value;
+  if (now - lastSend < interval - 3) return;
+  if (!transport || encoding || inflight >= MAX_INFLIGHT) return;
+  if (video.readyState < 2 || !video.videoWidth) return;
+  lastSend = now;
+  grab();
+}
+
+// ── экран не гаснет ──
+async function requestWakeLock() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+
+// ── кнопки ──
+async function start() {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    setStatus('Нужен https:// — открой ссылку из окна DinoCam'); return;
+  }
+  try { await openCamera(); }
+  catch (e) { setStatus('Камера: ' + (e.name === 'NotAllowedError' ? 'доступ запрещён' : e.name)); return; }
+  running = true;
+  $('start').textContent = '■ Стоп'; $('start').classList.add('stop');
+  requestWakeLock();
+  requestAnimationFrame(loop);
+  connect();
+}
+function stop() {
+  running = false; transport = null;
+  clearTimeout(reconnectTimer);
+  if (ws) { const s = ws; ws = null; s.close(); }
+  stopTracks();
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  $('start').textContent = '▶ Старт'; $('start').classList.remove('stop');
+  $('stats').textContent = '';
+  setStatus('Остановлено');
+  $('hint').classList.remove('hidden');
+}
+
+$('start').onclick = () => running ? stop() : start();
+$('flip').onclick = async () => {
+  facing = facing === 'user' ? 'environment' : 'user';
+  saveSettings();
+  if (running) { try { await openCamera(); } catch (e) { setStatus('Камера: ' + e.name); } }
+};
+$('hide').onclick = () => {
+  const p = $('panel'); p.classList.toggle('min');
+  $('hide').textContent = p.classList.contains('min') ? '▴' : '▾';
+};
+['res', 'fps'].forEach(id => $(id).onchange = async () => {
+  saveSettings();
+  if (running) { try { await openCamera(); } catch (e) { setStatus('Камера: ' + e.name); } }
+});
+['rot', 'mirror'].forEach(id => $(id).onchange = saveSettings);
+$('q').oninput = () => { $('qv').textContent = Math.round($('q').value * 100) + '%'; saveSettings(); };
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !running) return;
+  requestWakeLock();
+  const track = stream && stream.getVideoTracks()[0];
+  if (!track || track.readyState === 'ended') { try { await openCamera(); } catch (e) {} }
+  if (!transport) connect();
+});
+
+loadSettings();
+$('qv').textContent = Math.round($('q').value * 100) + '%';
+</script>
+</body>
+</html>
